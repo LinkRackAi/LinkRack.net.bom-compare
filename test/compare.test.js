@@ -82,6 +82,9 @@ const mb = C.parseSheet(modified, mapB, { mode: 'material', headerRow: 0, side: 
 const mReport = C.compareRecords(ma.records, mb.records, { mode: 'material' });
 assert.strictEqual(mReport.summary.total >= 4, true);
 assert.strictEqual(mReport.rows.some(r => r.status === 'added'), true);
+const sharedKey = mReport.rows.find(r => r.key.indexOf('RC0603 | 10k | 0603') === 0);
+assert.strictEqual(sharedKey.status, 'modified', '物料模式下位号集合变化应算差异');
+assert.strictEqual(sharedKey.changes.includes('refs'), true);
 
 // 7. 导出数据结构
 const exportData = C.buildExportData(report, a.issues);

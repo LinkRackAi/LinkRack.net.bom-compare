@@ -250,6 +250,7 @@
       else {
         changes = FIELD_DEFS.filter(function (def) {
           if (mode === 'ref' && def.key === 'refs') return false; // 位号模式下 key 即位号
+          if (def.key === 'refs') return (a.refs || '') !== (b.refs || ''); // 物料模式下位号集合也要比对
           return (a.fields[def.key] || '') !== (b.fields[def.key] || '');
         }).map(function (def) { return def.key; });
         status = changes.length ? 'modified' : 'unchanged';
@@ -284,8 +285,8 @@
         r.new ? r.new.row : ''
       ];
       defs.forEach(function (d) {
-        line.push(r.old ? r.old.fields[d.key] : '');
-        line.push(r.new ? r.new.fields[d.key] : '');
+        line.push(r.old ? (d.key === 'refs' ? r.old.refs : r.old.fields[d.key]) : '');
+        line.push(r.new ? (d.key === 'refs' ? r.new.refs : r.new.fields[d.key]) : '');
       });
       line.push(r.changes.map(function (k) {
         var def = FIELD_DEFS.filter(function (d) { return d.key === k; })[0];
@@ -309,9 +310,10 @@
       ['异常（重复/缺失位号等）', (issues || []).length]
     ];
 
-    var issueRows = [['类型', '来源', '行号', '说明']].concat((issues || []).map(function (i) {
+    var issueRows = [['类型', '比对方式', '来源', '行号', '说明']].concat((issues || []).map(function (i) {
       var typeLabel = { duplicateRef: '重复位号', missingRef: '缺少位号', materialConflict: '物料属性冲突' }[i.type] || i.type;
-      return [typeLabel, i.side === 'original' ? '原始BOM' : i.side === 'modified' ? '修改后BOM' : '', i.row, i.message];
+      var modeLabel = i.mode === 'ref' ? '按位号' : i.mode === 'material' ? '按物料键' : '';
+      return [typeLabel, modeLabel, i.side === 'original' ? '原始BOM' : i.side === 'modified' ? '修改后BOM' : '', i.row, i.message];
     }));
 
     return { summary: summary, detail: [head].concat(body), issues: issueRows };

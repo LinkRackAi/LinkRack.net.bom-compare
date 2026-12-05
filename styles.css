@@ -173,6 +173,16 @@ body {
   background: var(--panel); border: 1px solid var(--line);
   border-radius: 5px; box-shadow: var(--shadow); overflow: hidden;
 }
+.mode-tabs { display: flex; background: #f3f6f9; border-bottom: 1px solid var(--line); }
+.mode-tab {
+  border: none; border-right: 1px solid var(--line); border-bottom: 2px solid transparent;
+  background: transparent; padding: 10px 18px; font-size: 13px; font-family: inherit;
+  color: var(--muted); cursor: pointer;
+}
+.mode-tab:hover { color: var(--accent); }
+.mode-tab.active { background: #fff; color: var(--accent); font-weight: 600; border-bottom-color: var(--accent); }
+.mode-tab b { margin-left: 6px; color: var(--red); font-weight: 600; }
+
 .stats { display: grid; grid-template-columns: repeat(6, 1fr); border-bottom: 1px solid var(--line); }
 .stat { padding: 14px 10px; text-align: center; border-right: 1px solid var(--line-soft); }
 .stat:last-child { border-right: none; }

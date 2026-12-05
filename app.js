@@ -4,12 +4,15 @@
   'use strict';
 
   var C = window.BomCompare;
+  var MODE_LABELS = { ref: '按位号', material: '按物料键' };
 
   var state = {
     A: { name: '', workbook: null, sheetName: '', rows: [], headerRow: 0, mapping: {} },
     B: { name: '', workbook: null, sheetName: '', rows: [], headerRow: 0, mapping: {} },
-    report: null,
+    reports: {},
+    activeMode: 'ref',
     issues: [],
+    issuesByMode: {},
     filter: 'all',
     search: '',
     sample: false
@@ -170,8 +173,11 @@
   }
 
   function options() {
+    var modes = [];
+    if ($('#modeRef').checked) modes.push('ref');
+    if ($('#modeMaterial').checked) modes.push('material');
     return {
-      mode: $('input[name="mode"]:checked').value,
+      modes: modes,
       ignoreCase: $('#ignoreCase').checked,
       ignoreSpaces: $('#ignoreSpaces').checked
     };
@@ -183,25 +189,53 @@
       return;
     }
     var opt = options();
-    var parsedA = C.parseSheet(state.A.rows, state.A.mapping, Object.assign({}, opt, { side: 'original' }));
-    var parsedB = C.parseSheet(state.B.rows, state.B.mapping, Object.assign({}, opt, { side: 'modified' }));
-    state.report = C.compareRecords(parsedA.records, parsedB.records, opt);
-    state.issues = parsedA.issues.concat(parsedB.issues);
+    if (!opt.modes.length) {
+      toast('请至少选择一种比对方式', true);
+      return;
+    }
+
+    state.reports = {};
+    state.issues = [];
+    state.issuesByMode = {};
+    opt.modes.forEach(function (mode) {
+      var modeOpt = Object.assign({}, opt, { mode: mode });
+      var parsedA = C.parseSheet(state.A.rows, state.A.mapping, Object.assign({}, modeOpt, { side: 'original' }));
+      var parsedB = C.parseSheet(state.B.rows, state.B.mapping, Object.assign({}, modeOpt, { side: 'modified' }));
+      state.reports[mode] = C.compareRecords(parsedA.records, parsedB.records, modeOpt);
+      state.issuesByMode[mode] = parsedA.issues.concat(parsedB.issues);
+      state.issuesByMode[mode].forEach(function (issue) { issue.mode = mode; });
+      state.issues = state.issues.concat(state.issuesByMode[mode]);
+    });
+
+    if (!state.reports[state.activeMode]) state.activeMode = opt.modes[0];
     state.filter = 'all';
+    $all('.chip').forEach(function (c) { c.classList.toggle('active', c.dataset.status === 'all'); });
     $('#results').hidden = false;
     renderResults();
-    toast('对比完成，共发现 ' + state.report.summary.diff + ' 项差异');
+    var totalDiff = Object.keys(state.reports).reduce(function (sum, m) {
+      return sum + state.reports[m].summary.diff;
+    }, 0);
+    toast('对比完成，两种模式共发现 ' + totalDiff + ' 项差异');
+  }
+
+  function renderModeTabs() {
+    var modes = Object.keys(state.reports);
+    $('#modeTabs').innerHTML = modes.map(function (mode) {
+      var r = state.reports[mode];
+      return '<button class="mode-tab' + (mode === state.activeMode ? ' active' : '') + '" data-mode="' + mode + '">' +
+        MODE_LABELS[mode] + '<b>' + r.summary.diff + '</b></button>';
+    }).join('');
   }
 
   function renderStats() {
-    var s = state.report.summary;
+    var s = state.reports[state.activeMode].summary;
     var items = [
       { label: '总项数', value: s.total, cls: '' },
       { label: '差异合计', value: s.diff, cls: 'diff' },
       { label: '新增', value: s.added, cls: 'added' },
       { label: '删除', value: s.removed, cls: 'removed' },
       { label: '已修改', value: s.modified, cls: '' },
-      { label: '异常', value: state.issues.length, cls: 'issue' }
+      { label: '异常', value: (state.issuesByMode[state.activeMode] || []).length, cls: 'issue' }
     ];
     $('#stats').innerHTML = items.map(function (it) {
       return '<div class="stat ' + it.cls + '"><b>' + it.value + '</b><span>' + it.label + '</span></div>';
@@ -230,9 +264,15 @@
     var box = $('#issues');
     if (!state.issues.length) { box.hidden = true; return; }
     box.hidden = false;
-    box.innerHTML = '<strong>发现 ' + state.issues.length + ' 项异常（重复 / 缺失位号等）</strong><ul>' +
+    var modeCount = Object.keys(state.reports).length;
+    var title = modeCount > 1
+      ? '两种比对方式合计发现 ' + state.issues.length + ' 项异常（下方统计按当前标签页单独计算）'
+      : '发现 ' + state.issues.length + ' 项异常（重复 / 缺失位号等）';
+    box.innerHTML = '<strong>' + title + '</strong><ul>' +
       state.issues.slice(0, 20).map(function (i) {
-        return '<li>' + escapeHtml(i.message) + (i.side ? '（' + (i.side === 'original' ? '原始BOM' : '修改后BOM') + '）' : '') + '</li>';
+        var prefix = i.mode ? MODE_LABELS[i.mode] + '·' : '';
+        var side = i.side === 'original' ? '原始BOM' : i.side === 'modified' ? '修改后BOM' : '';
+        return '<li>' + escapeHtml(i.message) + (prefix || side ? '（' + escapeHtml(prefix + side) + '）' : '') + '</li>';
       }).join('') + '</ul>' + (state.issues.length > 20 ? '<div>… 另有 ' + (state.issues.length - 20) + ' 项，请导出报告查看</div>' : '');
   }
 
@@ -243,7 +283,7 @@
   }
 
   function visibleRows() {
-    var report = state.report;
+    var report = state.reports[state.activeMode];
     var q = state.search.trim().toLowerCase();
     return report.rows.filter(function (r) {
       var status = r.status;
@@ -254,15 +294,15 @@
       if (!q) return true;
       if (r.key.toLowerCase().indexOf(q) >= 0) return true;
       return C.FIELD_DEFS.some(function (def) {
-        var a = r.old ? r.old.fields[def.key] : '';
-        var b = r.new ? r.new.fields[def.key] : '';
+        var a = r.old ? (def.key === 'refs' ? r.old.refs : r.old.fields[def.key]) : '';
+        var b = r.new ? (def.key === 'refs' ? r.new.refs : r.new.fields[def.key]) : '';
         return String(a).toLowerCase().indexOf(q) >= 0 || String(b).toLowerCase().indexOf(q) >= 0;
       });
     });
   }
 
   function renderTable() {
-    var mode = state.report.mode;
+    var mode = state.activeMode;
     var defs = C.FIELD_DEFS.filter(function (d) { return mode !== 'ref' || d.key !== 'refs'; });
     var head =
       '<tr><th rowspan="2">状态</th><th rowspan="2">' + (mode === 'ref' ? '位号' : '物料键') + '</th>' +
@@ -283,8 +323,8 @@
       ];
       defs.forEach(function (d) {
         var changed = r.changes.indexOf(d.key) >= 0;
-        var oldVal = r.old ? r.old.fields[d.key] : '';
-        var newVal = r.new ? r.new.fields[d.key] : '';
+        var oldVal = r.old ? (d.key === 'refs' ? r.old.refs : r.old.fields[d.key]) : '';
+        var newVal = r.new ? (d.key === 'refs' ? r.new.refs : r.new.fields[d.key]) : '';
         cells.push('<td class="cell-old' + (changed ? ' changed' : '') + '">' + escapeHtml(oldVal) + '</td>');
         cells.push('<td class="cell-new' + (changed ? ' changed' : '') + '">' + escapeHtml(newVal) + '</td>');
       });
@@ -299,23 +339,29 @@
   }
 
   function renderResults() {
+    renderModeTabs();
     renderStats();
     renderIssues();
     renderTable();
   }
 
   function exportReport() {
-    if (!state.report) { toast('请先执行对比', true); return; }
-    var data = C.buildExportData(state.report, state.issues);
+    var modes = Object.keys(state.reports);
+    if (!modes.length) { toast('请先执行对比', true); return; }
     var wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(data.summary), '汇总');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(data.detail), '对比明细');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(data.issues), '异常');
+    var sheetSuffix = { ref: '位号', material: '物料' };
+    modes.forEach(function (mode) {
+      var data = C.buildExportData(state.reports[mode], state.issuesByMode[mode] || []);
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(data.summary), '汇总-' + sheetSuffix[mode]);
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(data.detail), '明细-' + sheetSuffix[mode]);
+    });
+    var allIssues = C.buildExportData(state.reports[modes[0]], state.issues).issues;
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(allIssues), '异常');
     var now = new Date();
     var pad = function (n) { return String(n).padStart(2, '0'); };
     var stamp = now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate()) + '_' + pad(now.getHours()) + pad(now.getMinutes());
     XLSX.writeFile(wb, 'BOM对比报告_' + stamp + '.xlsx');
-    toast('报告已导出');
+    toast('报告已导出（含 ' + modes.length + ' 种比对方式）');
   }
 
   function loadSample() {
@@ -407,11 +453,21 @@
     }
   });
 
-  $all('input[name="mode"]').forEach(function (radio) {
-    radio.addEventListener('change', function () { if (state.report) runCompare(); });
+  ['#modeRef', '#modeMaterial'].forEach(function (id) {
+    $(id).addEventListener('change', function () {
+      if (Object.keys(state.reports).length) runCompare();
+    });
   });
   ['#ignoreCase', '#ignoreSpaces'].forEach(function (id) {
-    $(id).addEventListener('change', function () { if (state.report) runCompare(); });
+    $(id).addEventListener('change', function () {
+      if (Object.keys(state.reports).length) runCompare();
+    });
+  });
+  $('#modeTabs').addEventListener('click', function (e) {
+    var tab = e.target.closest('.mode-tab');
+    if (!tab || !state.reports[tab.dataset.mode]) return;
+    state.activeMode = tab.dataset.mode;
+    renderResults();
   });
   $('#onlyDiff').addEventListener('change', renderTable);
   $('#searchInput').addEventListener('input', function () { state.search = this.value; renderTable(); });

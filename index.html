@@ -91,9 +91,9 @@
 
     <section class="control-bar">
       <div class="control-group">
-        <span class="control-label">比对方式</span>
-        <label class="radio"><input type="radio" name="mode" value="ref" checked><span>按位号</span></label>
-        <label class="radio"><input type="radio" name="mode" value="material"><span>按物料键</span></label>
+        <span class="control-label">比对方式（可多选）</span>
+        <label class="check"><input type="checkbox" id="modeRef" checked><span>按位号</span></label>
+        <label class="check"><input type="checkbox" id="modeMaterial" checked><span>按物料键</span></label>
       </div>
       <div class="control-group toggles">
         <label class="check"><input type="checkbox" id="ignoreCase"><span>忽略大小写</span></label>
@@ -107,6 +107,7 @@
     </section>
 
     <section class="results" id="results" hidden>
+      <div class="mode-tabs" id="modeTabs"></div>
       <div class="stats" id="stats"></div>
 
       <div class="result-toolbar">
