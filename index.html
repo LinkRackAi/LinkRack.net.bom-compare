@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later | Copyright (C) 2026 LinkRackAi -->
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BOM Compare · PCBA 差异化对比工具</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">BC</span>
+      <div>
+        <h1>BOM Compare</h1>
+        <p>PCBA 物料清单差异化对比</p>
+      </div>
+    </div>
+    <div class="privacy-tag">本地解析 · 文件不上传服务器</div>
+  </header>
+
+  <main class="workspace">
+    <div class="intro">
+      <h2>两份 BOM 差异化对比</h2>
+      <p>按位号逐项核对封装、型号、规格值、用量；自动标出新增、删除、变更与重复位号。</p>
+    </div>
+
+    <section class="upload-grid">
+      <article class="panel" id="panelA">
+        <div class="panel-head">
+          <span class="panel-badge badge-a">A</span>
+          <div>
+            <h3>原始 BOM</h3>
+            <p>基准版本，作为对比的「旧」文件</p>
+          </div>
+          <button class="link-btn clear-btn" data-side="A" title="清除该文件">清除</button>
+        </div>
+        <label class="dropzone" data-side="A">
+          <input type="file" accept=".xlsx,.xls,.csv" hidden data-side="A">
+          <span class="dz-icon">＋</span>
+          <span class="dz-title">点击选择，或拖入 BOM 文件</span>
+          <span class="dz-sub">支持 .xlsx / .xls / .csv</span>
+        </label>
+        <div class="file-meta" data-side="A" hidden>
+          <span class="file-name" data-side="A"></span>
+          <label class="meta-field">工作表
+            <select class="sheet-select" data-side="A"></select>
+          </label>
+          <label class="meta-field">表头行
+            <input class="header-row" data-side="A" type="number" min="1" value="1">
+          </label>
+        </div>
+        <details class="mapping" data-side="A" hidden>
+          <summary>列映射（自动识别，可修改）</summary>
+          <div class="mapping-body" data-side="A"></div>
+        </details>
+        <div class="panel-status" data-side="A">等待文件</div>
+      </article>
+
+      <article class="panel" id="panelB">
+        <div class="panel-head">
+          <span class="panel-badge badge-b">B</span>
+          <div>
+            <h3>修改后 BOM</h3>
+            <p>新版本，作为对比的「新」文件</p>
+          </div>
+          <button class="link-btn clear-btn" data-side="B" title="清除该文件">清除</button>
+        </div>
+        <label class="dropzone" data-side="B">
+          <input type="file" accept=".xlsx,.xls,.csv" hidden data-side="B">
+          <span class="dz-icon">＋</span>
+          <span class="dz-title">点击选择，或拖入 BOM 文件</span>
+          <span class="dz-sub">支持 .xlsx / .xls / .csv</span>
+        </label>
+        <div class="file-meta" data-side="B" hidden>
+          <span class="file-name" data-side="B"></span>
+          <label class="meta-field">工作表
+            <select class="sheet-select" data-side="B"></select>
+          </label>
+          <label class="meta-field">表头行
+            <input class="header-row" data-side="B" type="number" min="1" value="1">
+          </label>
+        </div>
+        <details class="mapping" data-side="B" hidden>
+          <summary>列映射（自动识别，可修改）</summary>
+          <div class="mapping-body" data-side="B"></div>
+        </details>
+        <div class="panel-status" data-side="B">等待文件</div>
+      </article>
+    </section>
+
+    <section class="control-bar">
+      <div class="control-group">
+        <span class="control-label">比对方式</span>
+        <label class="radio"><input type="radio" name="mode" value="ref" checked><span>按位号</span></label>
+        <label class="radio"><input type="radio" name="mode" value="material"><span>按物料键</span></label>
+      </div>
+      <div class="control-group toggles">
+        <label class="check"><input type="checkbox" id="ignoreCase"><span>忽略大小写</span></label>
+        <label class="check"><input type="checkbox" id="ignoreSpaces"><span>忽略空格</span></label>
+        <label class="check"><input type="checkbox" id="onlyDiff" checked><span>仅显示差异</span></label>
+      </div>
+      <div class="control-actions">
+        <button class="btn ghost" id="sampleBtn">加载示例</button>
+        <button class="btn primary" id="compareBtn">开始对比</button>
+      </div>
+    </section>
+
+    <section class="results" id="results" hidden>
+      <div class="stats" id="stats"></div>
+
+      <div class="result-toolbar">
+        <div class="filters" id="filters">
+          <button class="chip active" data-status="all">全部 <span class="chip-count"></span></button>
+          <button class="chip" data-status="diff">差异</button>
+          <button class="chip" data-status="modified">已修改</button>
+          <button class="chip" data-status="added">新增</button>
+          <button class="chip" data-status="removed">删除</button>
+          <button class="chip" data-status="unchanged">未变化</button>
+        </div>
+        <div class="toolbar-right">
+          <input type="search" id="searchInput" placeholder="搜索位号 / 型号 / 规格…">
+          <button class="btn ghost" id="exportBtn">导出 Excel 报告</button>
+        </div>
+      </div>
+
+      <div class="issues" id="issues" hidden></div>
+
+      <div class="table-wrap">
+        <table class="result-table" id="resultTable">
+          <thead id="resultHead"></thead>
+          <tbody id="resultBody"></tbody>
+        </table>
+        <div class="empty" id="emptyState" hidden>没有符合条件的记录</div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span>规则：封装 / 型号 / 规格值 / 用量逐格比对；位号整表比对，缺失或重复位号标记异常。</span>
+      <span>所有解析与比对均在浏览器内完成。</span>
+    </footer>
+  </main>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <script src="vendor/xlsx.full.min.js"></script>
+  <script src="compare.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
