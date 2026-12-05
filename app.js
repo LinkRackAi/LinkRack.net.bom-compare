@@ -282,6 +282,34 @@
     });
   }
 
+  function recordValue(rec, key) {
+    if (!rec) return '';
+    return key === 'refs' ? rec.refs : rec.fields[key];
+  }
+
+  function fieldLabel(key) {
+    var def = C.FIELD_DEFS.filter(function (d) { return d.key === key; })[0];
+    return def ? def.label : key;
+  }
+
+  function renderOverview() {
+    var s = state.reports[state.activeMode].summary;
+    var issues = (state.issuesByMode[state.activeMode] || []).length;
+    var max = Math.max(s.modified, s.added, s.removed, issues, 1);
+    var items = [
+      { label: '已修改', value: s.modified, cls: 'danger' },
+      { label: '新增', value: s.added, cls: 'success' },
+      { label: '删除', value: s.removed, cls: 'danger' },
+      { label: '异常', value: issues, cls: 'danger' }
+    ];
+    $('#overview').innerHTML = items.map(function (it) {
+      var width = Math.round(it.value / max * 100);
+      return '<div class="overview-row"><span class="overview-label">' + it.label + '</span>' +
+        '<div class="overview-track"><div class="overview-fill ' + it.cls + '" style="width:' + width + '%"></div></div>' +
+        '<span class="overview-count">' + it.value + '</span></div>';
+    }).join('');
+  }
+
   function visibleRows() {
     var report = state.reports[state.activeMode];
     var q = state.search.trim().toLowerCase();
@@ -301,48 +329,57 @@
     });
   }
 
-  function renderTable() {
-    var mode = state.activeMode;
-    var defs = C.FIELD_DEFS.filter(function (d) { return mode !== 'ref' || d.key !== 'refs'; });
-    var head =
-      '<tr><th rowspan="2">状态</th><th rowspan="2">' + (mode === 'ref' ? '位号' : '物料键') + '</th>' +
-      '<th rowspan="2">原行</th><th rowspan="2">新行</th>' +
-      defs.map(function (d) { return '<th colspan="2">' + d.label + '</th>'; }).join('') +
-      '<th rowspan="2">差异字段</th></tr><tr>' +
-      defs.map(function () { return '<th>原始</th><th>修改后</th>'; }).join('') + '</tr>';
-    $('#resultHead').innerHTML = head;
-
+  function renderView() {
     var rows = visibleRows();
-    $('#resultBody').innerHTML = rows.map(function (r) {
-      var statusLabel = C.STATUS_LABELS[r.status];
-      var cells = [
-        '<td class="status-cell status-' + r.status + '">' + statusLabel + '</td>',
-        '<td class="key-cell">' + escapeHtml(r.key) + '</td>',
-        '<td>' + (r.old ? r.old.row : '—') + '</td>',
-        '<td>' + (r.new ? r.new.row : '—') + '</td>'
-      ];
-      defs.forEach(function (d) {
-        var changed = r.changes.indexOf(d.key) >= 0;
-        var oldVal = r.old ? (d.key === 'refs' ? r.old.refs : r.old.fields[d.key]) : '';
-        var newVal = r.new ? (d.key === 'refs' ? r.new.refs : r.new.fields[d.key]) : '';
-        cells.push('<td class="cell-old' + (changed ? ' changed' : '') + '">' + escapeHtml(oldVal) + '</td>');
-        cells.push('<td class="cell-new' + (changed ? ' changed' : '') + '">' + escapeHtml(newVal) + '</td>');
-      });
-      var changeLabels = r.changes.map(function (k) {
-        var def = C.FIELD_DEFS.filter(function (d) { return d.key === k; })[0];
-        return def ? def.label : k;
-      }).join('、');
-      cells.push('<td>' + escapeHtml(changeLabels) + '</td>');
-      return '<tr class="row-' + r.status + '">' + cells.join('') + '</tr>';
+    var defs = C.FIELD_DEFS.filter(function (d) { return state.activeMode !== 'ref' || d.key !== 'refs'; });
+    var groups = { modified: [], added: [], removed: [], unchanged: [] };
+    rows.forEach(function (r) { if (groups[r.status]) groups[r.status].push(r); });
+    var titles = { modified: '已修改', added: '新增', removed: '删除', unchanged: '未变化' };
+
+    var html = Object.keys(groups).map(function (status) {
+      var list = groups[status];
+      if (!list.length) return '';
+      var cards;
+      if (status === 'unchanged') {
+        cards = '<div class="unchanged-chips">' + list.map(function (r) {
+          return '<span class="unchanged-chip">' + escapeHtml(r.key) + '</span>';
+        }).join('') + '</div>';
+      } else {
+        cards = list.map(function (r) {
+          var meta = '原行 ' + (r.old ? r.old.row : '—') + ' · 新行 ' + (r.new ? r.new.row : '—');
+          var body;
+          if (status === 'modified') {
+            body = r.changes.map(function (key) {
+              return '<div class="change-line"><span>' + escapeHtml(fieldLabel(key)) + '</span>' +
+                '<span><span class="change-old">' + escapeHtml(recordValue(r.old, key)) + '</span> ' +
+                '<span class="change-arrow">→</span> ' +
+                '<span class="change-new">' + escapeHtml(recordValue(r.new, key)) + '</span></span></div>';
+            }).join('');
+          } else {
+            var rec = status === 'added' ? r.new : r.old;
+            var parts = defs.map(function (d) { return recordValue(rec, d.key); }).filter(Boolean);
+            body = '<div class="compact-line">' + escapeHtml(parts.join(' · ')) + '</div>';
+          }
+          return '<div class="change-card"><div class="change-card-title">' +
+            '<span class="change-key">' + escapeHtml(r.key) + '</span>' +
+            '<span class="change-meta">' + meta + '</span></div>' + body + '</div>';
+        }).join('');
+      }
+      return '<div class="card-group"><div class="card-group-head">' +
+        '<span class="card-group-badge ' + status + '">' + titles[status] + '</span>' +
+        '<span class="card-group-count">' + list.length + ' 项</span></div>' +
+        '<div class="card-list">' + cards + '</div></div>';
     }).join('');
-    $('#emptyState').hidden = rows.length > 0;
+
+    $('#cardView').innerHTML = html || '<div class="empty-cards">没有符合条件的记录</div>';
   }
 
   function renderResults() {
     renderModeTabs();
     renderStats();
+    renderOverview();
     renderIssues();
-    renderTable();
+    renderView();
   }
 
   function exportReport() {
@@ -469,14 +506,14 @@
     state.activeMode = tab.dataset.mode;
     renderResults();
   });
-  $('#onlyDiff').addEventListener('change', renderTable);
-  $('#searchInput').addEventListener('input', function () { state.search = this.value; renderTable(); });
+  $('#onlyDiff').addEventListener('change', renderView);
+  $('#searchInput').addEventListener('input', function () { state.search = this.value; renderView(); });
   $all('.chip').forEach(function (chip) {
     chip.addEventListener('click', function () {
       $all('.chip').forEach(function (c) { c.classList.remove('active'); });
       chip.classList.add('active');
       state.filter = chip.dataset.status;
-      renderTable();
+      renderView();
     });
   });
 

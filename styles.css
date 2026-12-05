@@ -269,6 +269,38 @@ body {
 .key-cell { font-family: Consolas, "Courier New", monospace; font-weight: 600; }
 .empty { padding: 40px; text-align: center; color: var(--muted); }
 
+.overview { display: grid; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--line-soft); background: #fbfcfd; }
+.overview-row { display: grid; grid-template-columns: 64px 1fr 30px; gap: 10px; align-items: center; }
+.overview-label { font-size: 12px; color: var(--muted); }
+.overview-track { height: 8px; background: var(--line-soft); border-radius: 4px; overflow: hidden; }
+.overview-fill { height: 100%; border-radius: 4px; }
+.overview-fill.danger { background: var(--red); }
+.overview-fill.success { background: var(--green); }
+.overview-count { font-size: 12px; color: var(--muted); text-align: right; }
+
+.card-view { padding: 14px 16px 20px; display: grid; gap: 16px; }
+.card-group { border: 1px solid var(--line); border-radius: 5px; overflow: hidden; background: #fff; }
+.card-group-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: #f3f6f9; border-bottom: 1px solid var(--line); }
+.card-group-badge { font-size: 12px; padding: 2px 8px; border-radius: 3px; font-weight: 600; }
+.card-group-badge.modified { background: var(--amber-soft); color: var(--amber); }
+.card-group-badge.added { background: var(--green-soft); color: var(--green); }
+.card-group-badge.removed { background: var(--red-soft); color: var(--red); }
+.card-group-badge.unchanged { background: #e9edf2; color: var(--muted); }
+.card-group-count { font-size: 12px; color: var(--muted); }
+.card-list { padding: 12px; display: grid; gap: 10px; }
+.change-card { border: 1px solid var(--line-soft); border-radius: 4px; padding: 10px 12px; background: #fff; }
+.change-card-title { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.change-key { font-family: Consolas, "Courier New", monospace; font-weight: 600; font-size: 13px; }
+.change-meta { font-size: 11px; color: var(--muted); }
+.change-line { display: grid; grid-template-columns: 76px 1fr; gap: 10px; align-items: center; font-size: 12px; padding: 3px 0; }
+.change-old { color: var(--muted); text-decoration: line-through; text-decoration-color: #d9a3a3; }
+.change-new { color: var(--red); font-weight: 600; }
+.change-arrow { color: var(--muted); }
+.compact-line { font-size: 12px; color: var(--muted); }
+.unchanged-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.unchanged-chip { border: 1px solid var(--line-soft); border-radius: 3px; padding: 2px 7px; font-size: 11px; font-family: Consolas, "Courier New", monospace; color: var(--muted); }
+.empty-cards { padding: 30px; text-align: center; color: var(--muted); font-size: 13px; }
+
 .footer {
   display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px;
   margin-top: 16px; font-size: 11px; color: var(--muted);
