@@ -5,12 +5,14 @@
 
   var C = window.BomCompare;
   var MODE_LABELS = { ref: '按位号', material: '按物料键' };
+  var VIEW_LABELS = { list: '差异清单', table: '全表', cards: '卡片' };
 
   var state = {
     A: { name: '', workbook: null, sheetName: '', rows: [], headerRow: 0, mapping: {} },
     B: { name: '', workbook: null, sheetName: '', rows: [], headerRow: 0, mapping: {} },
     reports: {},
     activeMode: 'ref',
+    activeView: 'list',
     issues: [],
     issuesByMode: {},
     filter: 'all',
@@ -329,7 +331,7 @@
     });
   }
 
-  function renderView() {
+  function renderCards() {
     var rows = visibleRows();
     var defs = C.FIELD_DEFS.filter(function (d) { return state.activeMode !== 'ref' || d.key !== 'refs'; });
     var groups = { modified: [], added: [], removed: [], unchanged: [] };
@@ -371,7 +373,142 @@
         '<div class="card-list">' + cards + '</div></div>';
     }).join('');
 
-    $('#cardView').innerHTML = html || '<div class="empty-cards">没有符合条件的记录</div>';
+    $('#resultView').innerHTML = '<div class="card-view">' + (html || '<div class="empty-cards">没有符合条件的记录</div>') + '</div>';
+  }
+
+  function summaryText(rec, defs) {
+    if (!rec) return '—';
+    var parts = defs.map(function (d) { return recordValue(rec, d.key); }).filter(Boolean);
+    return parts.length ? parts.join(' · ') : '—';
+  }
+
+  function changeChips(r) {
+    if (r.status === 'added') return '<span class="diff-chip added">整行新增</span>';
+    if (r.status === 'removed') return '<span class="diff-chip removed">整行删除</span>';
+    if (r.status === 'unchanged') return '<span class="diff-chip unchanged">无变化</span>';
+    return r.changes.map(function (key) {
+      return '<span class="diff-chip">' + escapeHtml(fieldLabel(key)) + '</span>';
+    }).join('');
+  }
+
+  function statusChip(status) {
+    var labels = { modified: '修改', added: '新增', removed: '删除', unchanged: '未变' };
+    var cls = status === 'added' ? ' added' : status === 'removed' ? ' removed' : status === 'unchanged' ? ' unchanged' : '';
+    return '<span class="diff-chip' + cls + '">' + labels[status] + '</span>';
+  }
+
+  function renderDiffList() {
+    var rows = visibleRows();
+    var defs = C.FIELD_DEFS.filter(function (d) { return state.activeMode !== 'ref' || d.key !== 'refs'; });
+    var items = [];
+    rows.forEach(function (r) {
+      var meta = '原行 ' + (r.old ? r.old.row : '—') + ' · 新行 ' + (r.new ? r.new.row : '—');
+      if (r.status === 'modified') {
+        r.changes.forEach(function (key) {
+          items.push({
+            key: r.key, meta: meta, field: fieldLabel(key),
+            oldVal: recordValue(r.old, key), newVal: recordValue(r.new, key), status: 'modified'
+          });
+        });
+      } else if (r.status === 'added') {
+        items.push({ key: r.key, meta: meta, field: '整行新增', oldVal: '—', newVal: summaryText(r.new, defs), status: 'added' });
+      } else if (r.status === 'removed') {
+        items.push({ key: r.key, meta: meta, field: '整行删除', oldVal: summaryText(r.old, defs), newVal: '—', status: 'removed' });
+      } else {
+        items.push({ key: r.key, meta: meta, field: '—', oldVal: summaryText(r.old, defs), newVal: summaryText(r.new, defs), status: 'unchanged' });
+      }
+    });
+
+    if (!items.length) {
+      $('#resultView').innerHTML = '<div class="table-empty">没有符合条件的记录</div>';
+      return;
+    }
+
+    var body = items.map(function (it) {
+      var oldText = it.oldVal === '' ? '—' : it.oldVal;
+      var newText = it.newVal === '' ? '—' : it.newVal;
+      var oldHtml = oldText === '—'
+        ? '<span class="diff-blank">—</span>'
+        : '<span class="' + (it.status === 'modified' || it.status === 'removed' ? 'diff-old' : '') + '">' + escapeHtml(oldText) + '</span>';
+      var newHtml = newText === '—'
+        ? '<span class="diff-blank">—</span>'
+        : '<span class="' + (it.status === 'modified' ? 'diff-new' : it.status === 'added' ? 'diff-added' : '') + '">' + escapeHtml(newText) + '</span>';
+      return '<tr class="row-' + it.status + '">' +
+        '<td class="key-cell"><div class="key-main">' + escapeHtml(it.key) + '</div><div class="key-meta">' + escapeHtml(it.meta) + '</div></td>' +
+        '<td>' + escapeHtml(it.field) + '</td>' +
+        '<td>' + oldHtml + '</td>' +
+        '<td>' + newHtml + '</td>' +
+        '<td>' + statusChip(it.status) + '</td>' +
+        '</tr>';
+    }).join('');
+
+    $('#resultView').innerHTML = '<div class="table-wrap"><table class="diff-table">' +
+      '<thead><tr><th>位号 / 物料键</th><th>差异字段</th><th>原始 BOM</th><th>修改后 BOM</th><th>类型</th></tr></thead>' +
+      '<tbody>' + body + '</tbody></table></div>';
+  }
+
+  function renderFullTable() {
+    var rows = visibleRows();
+    var defs = C.FIELD_DEFS.filter(function (d) { return state.activeMode !== 'ref' || d.key !== 'refs'; });
+    var head = '<tr><th>状态</th><th>' + (state.activeMode === 'ref' ? '位号' : '物料键') + '</th>' +
+      defs.map(function (d) { return '<th>' + escapeHtml(d.label) + '</th>'; }).join('') +
+      '<th>差异</th></tr>';
+
+    var body = rows.map(function (r) {
+      var cells = [
+        '<td class="status-cell status-' + r.status + '">' + C.STATUS_LABELS[r.status] + '</td>',
+        '<td class="key-cell"><div class="key-main">' + escapeHtml(r.key) + '</div>' +
+          '<div class="key-meta">原行 ' + (r.old ? r.old.row : '—') + ' · 新行 ' + (r.new ? r.new.row : '—') + '</div></td>'
+      ];
+      defs.forEach(function (d) {
+        var changed = r.changes.indexOf(d.key) >= 0;
+        var oldVal = recordValue(r.old, d.key);
+        var newVal = recordValue(r.new, d.key);
+        if (changed && r.status === 'modified') {
+          cells.push('<td class="value-cell"><span class="diff-old">' + escapeHtml(oldVal) + '</span><span class="diff-new">' + escapeHtml(newVal) + '</span></td>');
+        } else if (r.status === 'removed') {
+          cells.push('<td class="value-cell"><span class="diff-old">' + escapeHtml(oldVal || '—') + '</span></td>');
+        } else if (r.status === 'added') {
+          cells.push('<td class="value-cell"><span class="diff-added">' + escapeHtml(newVal || '—') + '</span></td>');
+        } else {
+          cells.push('<td class="value-cell">' + escapeHtml(newVal || oldVal || '') + '</td>');
+        }
+      });
+      cells.push('<td>' + changeChips(r) + '</td>');
+      return '<tr class="row-' + r.status + '">' + cells.join('') + '</tr>';
+    }).join('');
+
+    if (!rows.length) {
+      $('#resultView').innerHTML = '<div class="table-empty">没有符合条件的记录</div>';
+      return;
+    }
+
+    $('#resultView').innerHTML = '<div class="table-wrap"><table class="bom-table">' +
+      '<thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>';
+  }
+
+  function diffPointCount() {
+    var count = 0;
+    state.reports[state.activeMode].rows.forEach(function (r) {
+      if (r.status === 'modified') count += r.changes.length;
+      else if (r.status === 'added' || r.status === 'removed') count += 1;
+    });
+    return count;
+  }
+
+  function renderViewTabs() {
+    var report = state.reports[state.activeMode];
+    var counts = { list: diffPointCount(), table: report.summary.total, cards: report.summary.diff };
+    $('#viewTabs').innerHTML = Object.keys(VIEW_LABELS).map(function (view) {
+      return '<button class="view-tab' + (view === state.activeView ? ' active' : '') + '" data-view="' + view + '">' +
+        VIEW_LABELS[view] + '<span class="view-count">' + counts[view] + '</span></button>';
+    }).join('');
+  }
+
+  function renderActiveView() {
+    if (state.activeView === 'table') renderFullTable();
+    else if (state.activeView === 'cards') renderCards();
+    else renderDiffList();
   }
 
   function renderResults() {
@@ -379,7 +516,8 @@
     renderStats();
     renderOverview();
     renderIssues();
-    renderView();
+    renderViewTabs();
+    renderActiveView();
   }
 
   function exportReport() {
@@ -506,15 +644,23 @@
     state.activeMode = tab.dataset.mode;
     renderResults();
   });
-  $('#onlyDiff').addEventListener('change', renderView);
-  $('#searchInput').addEventListener('input', function () { state.search = this.value; renderView(); });
+  $('#onlyDiff').addEventListener('change', renderActiveView);
+  $('#searchInput').addEventListener('input', function () { state.search = this.value; renderActiveView(); });
   $all('.chip').forEach(function (chip) {
     chip.addEventListener('click', function () {
       $all('.chip').forEach(function (c) { c.classList.remove('active'); });
       chip.classList.add('active');
       state.filter = chip.dataset.status;
-      renderView();
+      renderActiveView();
     });
+  });
+
+  $('#viewTabs').addEventListener('click', function (e) {
+    var tab = e.target.closest('.view-tab');
+    if (!tab || !VIEW_LABELS[tab.dataset.view]) return;
+    state.activeView = tab.dataset.view;
+    renderViewTabs();
+    renderActiveView();
   });
 
   $('#compareBtn').addEventListener('click', runCompare);
