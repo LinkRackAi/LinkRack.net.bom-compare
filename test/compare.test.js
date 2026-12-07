@@ -41,6 +41,14 @@ assert.strictEqual(mapping.spec, 3);
 assert.strictEqual(mapping.footprint, 4);
 assert.strictEqual(mapping.qty, 5);
 
+// 2.1 厂家列识别
+const withMfr = ['位号', '型号', '厂家', '规格值', '封装', '用量', '描述', '备注'];
+const mapMfr = C.suggestMapping(withMfr);
+assert.strictEqual(mapMfr.mfr, 2);
+assert.strictEqual(mapMfr.spec, 3);
+const parsedMfr = C.parseSheet([withMfr, ['R1', 'RC0603FR-0710KL', 'Yageo', '10kΩ', '0603', '1', '电阻', '']], mapMfr, { mode: 'ref', headerRow: 0 });
+assert.strictEqual(parsedMfr.records[0].fields.mfr, 'Yageo');
+
 // 3. 解析：位号展开、重复检测
 const opt = { mode: 'ref', headerRow, side: 'original' };
 const a = C.parseSheet(original, mapping, opt);

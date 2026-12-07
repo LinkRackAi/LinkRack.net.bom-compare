@@ -17,6 +17,7 @@
 
   var FIELD_DEFS = [
     { key: 'mpn', label: '型号/料号', aliases: ['型号', '料号', '物料编码', '物料号', '物料编号', '规格型号', 'partnumber', 'partno', 'mpn', 'model', 'part'] },
+    { key: 'mfr', label: '厂家', aliases: ['厂家', '制造商', '厂商', '品牌', '生产厂家', 'manufacturer', 'mfr', 'brand', 'maker'] },
     { key: 'spec', label: '规格值', aliases: ['规格值', '规格', '参数', '数值', 'value', 'spec', 'specification'] },
     { key: 'footprint', label: '封装', aliases: ['封装', '封装形式', 'pcb封装', 'footprint', 'package'] },
     { key: 'qty', label: '用量', aliases: ['用量', '数量', 'qty', 'quantity', 'pcs', 'num'] },
